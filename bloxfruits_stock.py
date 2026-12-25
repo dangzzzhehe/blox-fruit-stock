@@ -1,5 +1,4 @@
 import os
-import re
 import requests
 from bs4 import BeautifulSoup
 from datetime import datetime, timezone, timedelta
@@ -14,12 +13,10 @@ def parse_fruits(lines):
     i = 0
     while i < len(lines):
         line = lines[i].strip()
-        # Nhận diện 1 trái dựa trên việc dòng ngay sau tên trái là độ hiếm (Common/Uncommon/Rare/Legendary/Mythical)
         if i + 1 < len(lines) and lines[i + 1].strip() in RARITIES:
             name = line
             rarity = lines[i + 1].strip()
             price = ""
-            # Tìm dòng giá Beli / Robux ngay gần đó
             for j in range(i + 2, min(i + 6, len(lines))):
                 if "Beli" in lines[j] or "Robux" in lines[j]:
                     price = lines[j].strip()
@@ -45,7 +42,6 @@ def get_blox_fruits_stock():
 
         lines = [l.strip() for l in soup.get_text("\n", strip=True).splitlines() if l.strip()]
 
-        # Tìm vị trí phân tách giữa Normal Stock và Mirage Stock thực sự (sau phần tiêu đề đầu trang)
         normal_idx = -1
         mirage_idx = -1
         for idx, line in enumerate(lines):
@@ -60,9 +56,60 @@ def get_blox_fruits_stock():
             normal_fruits = parse_fruits(lines[normal_idx:mirage_idx])
             mirage_fruits = parse_fruits(lines[mirage_idx:])
         else:
-            # Dự phòng nếu web đổi tiêu đề: lấy toàn bộ trái tìm được
             all_fruits = parse_fruits(lines)
             normal_fruits = all_fruits
             mirage_fruits = []
 
-        return normal_fruits, mirage_
+        return normal_fruits, mirage_fruits
+    except Exception as e:
+        print(f"[Lỗi lấy dữ liệu]: {e}")
+        return [], []
+
+def send_to_discord(normal, mirage):
+    if not WEBHOOK_URL:
+        print("Thiếu DISCORD_WEBHOOK_URL trong GitHub Secrets!")
+        return
+
+    vn_tz = timezone(timedelta(hours=7))
+    now = datetime.now(vn_tz).strftime("%H:%M - %d/%m/%Y")
+
+    normal_text = "\n".join([f"• {f}" for f in normal]) if normal else "Không có dữ liệu"
+    mirage_text = "\n".join([f"• {f}" for f in mirage]) if mirage else "Không có dữ liệu"
+
+    payload = {
+        "username": "Blox Fruits Stock Bot",
+        "embeds": [
+            {
+                "title": "🍎 Cập Nhật Stock Trái Ác Quỷ Blox Fruits",
+                "color": 0x00FF99,
+                "fields": [
+                    {
+                        "name": f"📦 Normal Stock ({len(normal)} trái)",
+                        "value": normal_text[:1024],
+                        "inline": False
+                    },
+                    {
+                        "name": f"🏝️ Mirage Stock ({len(mirage)} trái)",
+                        "value": mirage_text[:1024],
+                        "inline": False
+                    }
+                ],
+                "footer": {
+                    "text": f"Cập nhật lúc {now} (GMT+7)"
+                }
+            }
+        ]
+    }
+
+    res = requests.post(WEBHOOK_URL, json=payload, timeout=10)
+    if res.status_code in (200, 204):
+        print(f"[{now}] Đã gửi stock lên Discord thành công!")
+    else:
+        print(f"[Lỗi Discord Webhook]: {res.status_code} - {res.text}")
+
+if __name__ == "__main__":
+    normal, mirage = get_blox_fruits_stock()
+    if normal or mirage:
+        send_to_discord(normal, mirage)
+    else:
+        print("Không lấy được dữ liệu stock lần này.")
