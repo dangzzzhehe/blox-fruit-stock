@@ -1,4 +1,5 @@
 import os
+import re
 import requests
 from bs4 import BeautifulSoup
 from datetime import datetime, timezone, timedelta
@@ -15,15 +16,15 @@ def parse_fruits(lines):
         line = lines[i].strip()
         if i + 1 < len(lines) and lines[i + 1].strip() in RARITIES:
             name = line
-            rarity = lines[i + 1].strip()
-            price = ""
+            price = "0"
             for j in range(i + 2, min(i + 6, len(lines))):
-                if "Beli" in lines[j] or "Robux" in lines[j]:
-                    price = lines[j].strip()
+                if "Beli" in lines[j]:
+                    # Tách riêng số tiền Beli (ví dụ: "5,000 Beli · 50 Robux" -> "5,000")
+                    m = re.search(r"([\d,]+)\s*Beli", lines[j])
+                    if m:
+                        price = m.group(1)
                     break
-            item = f"**{name}** ({rarity})"
-            if price:
-                item += f" — {price}"
+            item = f"🍎 {name} - 💰 {price}"
             if item not in fruits:
                 fruits.append(item)
             i += 2
@@ -71,31 +72,25 @@ def send_to_discord(normal, mirage):
         return
 
     vn_tz = timezone(timedelta(hours=7))
-    now = datetime.now(vn_tz).strftime("%H:%M - %d/%m/%Y")
+    now = datetime.now(vn_tz).strftime("%H:%M")
 
-    normal_text = "\n".join([f"• {f}" for f in normal]) if normal else "Không có dữ liệu"
-    mirage_text = "\n".join([f"• {f}" for f in mirage]) if mirage else "Không có dữ liệu"
+    normal_text = "\n".join(normal) if normal else "Không có dữ liệu"
+    mirage_text = "\n".join(mirage) if mirage else "Không có dữ liệu"
+
+    description = (
+        f"**NORMAL STOCK:**\n{normal_text}\n\n"
+        f"**MIRAGE STOCK:**\n{mirage_text}"
+    )
 
     payload = {
-        "username": "Blox Fruits Stock Bot",
+        "username": "Blox Fruits Stock",
         "embeds": [
             {
-                "title": "🍎 Cập Nhật Stock Trái Ác Quỷ Blox Fruits",
-                "color": 0x00FF99,
-                "fields": [
-                    {
-                        "name": f"📦 Normal Stock ({len(normal)} trái)",
-                        "value": normal_text[:1024],
-                        "inline": False
-                    },
-                    {
-                        "name": f"🏝️ Mirage Stock ({len(mirage)} trái)",
-                        "value": mirage_text[:1024],
-                        "inline": False
-                    }
-                ],
+                "title": "Blox Fruits Stock Bot",
+                "description": description,
+                "color": 0x7A2BE2,
                 "footer": {
-                    "text": f"Cập nhật lúc {now} (GMT+7)"
+                    "text": f"Hôm nay lúc {now} (GMT+7)"
                 }
             }
         ]
