@@ -4,7 +4,7 @@ from bs4 import BeautifulSoup
 from datetime import datetime, timezone, timedelta
 
 # Lấy link Webhook từ GitHub Secrets
-WEBHOOK_URL = os.environ.get("https://discord.com/api/webhooks/1585848027174666374/KY7Q8Ox69OTSnRnHuVr9_hVExde07aCWQikMrDLLEuV1DDPinNxuJYMkTlBDyowlR62-")
+WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL")
 SOURCE_URL = "https://bloxfruitsvalues.com/stock"
 
 def get_blox_fruits_stock():
