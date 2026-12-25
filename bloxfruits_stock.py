@@ -1,11 +1,38 @@
 import os
+import re
 import requests
 from bs4 import BeautifulSoup
 from datetime import datetime, timezone, timedelta
 
-# Lấy link Webhook từ GitHub Secrets
 WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL")
 SOURCE_URL = "https://bloxfruitsvalues.com/stock"
+
+RARITIES = {"Common", "Uncommon", "Rare", "Legendary", "Mythical"}
+
+def parse_fruits(lines):
+    fruits = []
+    i = 0
+    while i < len(lines):
+        line = lines[i].strip()
+        # Nhận diện 1 trái dựa trên việc dòng ngay sau tên trái là độ hiếm (Common/Uncommon/Rare/Legendary/Mythical)
+        if i + 1 < len(lines) and lines[i + 1].strip() in RARITIES:
+            name = line
+            rarity = lines[i + 1].strip()
+            price = ""
+            # Tìm dòng giá Beli / Robux ngay gần đó
+            for j in range(i + 2, min(i + 6, len(lines))):
+                if "Beli" in lines[j] or "Robux" in lines[j]:
+                    price = lines[j].strip()
+                    break
+            item = f"**{name}** ({rarity})"
+            if price:
+                item += f" — {price}"
+            if item not in fruits:
+                fruits.append(item)
+            i += 2
+        else:
+            i += 1
+    return fruits
 
 def get_blox_fruits_stock():
     headers = {
@@ -16,81 +43,26 @@ def get_blox_fruits_stock():
         res.raise_for_status()
         soup = BeautifulSoup(res.text, "html.parser")
 
-        normal_fruits = []
-        mirage_fruits = []
+        lines = [l.strip() for l in soup.get_text("\n", strip=True).splitlines() if l.strip()]
 
-        text_content = soup.get_text("\n", strip=True).splitlines()
-        current_mode = None
-        for line in text_content:
+        # Tìm vị trí phân tách giữa Normal Stock và Mirage Stock thực sự (sau phần tiêu đề đầu trang)
+        normal_idx = -1
+        mirage_idx = -1
+        for idx, line in enumerate(lines):
             low = line.lower()
-            if "normal stock" in low or "current stock" in low:
-                current_mode = "normal"
-                continue
-            elif "mirage stock" in low:
-                current_mode = "mirage"
-                continue
-            elif "next stock" in low or "faq" in low or "footer" in low:
-                current_mode = None
-                continue
+            if low == "normal stock" or low == "current stock":
+                normal_idx = idx
+            elif low == "mirage stock" and idx > normal_idx and normal_idx != -1:
+                mirage_idx = idx
+                break
 
-            if current_mode == "normal" and len(line) < 40:
-                if line not in normal_fruits and "$" not in line and "stock" not in low:
-                    normal_fruits.append(line)
-            elif current_mode == "mirage" and len(line) < 40:
-                if line not in mirage_fruits and "$" not in line and "stock" not in low:
-                    mirage_fruits.append(line)
+        if normal_idx != -1 and mirage_idx != -1:
+            normal_fruits = parse_fruits(lines[normal_idx:mirage_idx])
+            mirage_fruits = parse_fruits(lines[mirage_idx:])
+        else:
+            # Dự phòng nếu web đổi tiêu đề: lấy toàn bộ trái tìm được
+            all_fruits = parse_fruits(lines)
+            normal_fruits = all_fruits
+            mirage_fruits = []
 
-        return normal_fruits[:10], mirage_fruits[:10]
-    except Exception as e:
-        print(f"[Lỗi lấy dữ liệu]: {e}")
-        return [], []
-
-def send_to_discord(normal, mirage):
-    if not WEBHOOK_URL:
-        print("Thiếu DISCORD_WEBHOOK_URL trong GitHub Secrets!")
-        return
-
-    # Đổi sang giờ Việt Nam (UTC+7)
-    vn_tz = timezone(timedelta(hours=7))
-    now = datetime.now(vn_tz).strftime("%H:%M - %d/%m/%Y")
-
-    normal_text = "\n".join([f"• {f}" for f in normal]) if normal else "Không lấy được dữ liệu"
-    mirage_text = "\n".join([f"• {f}" for f in mirage]) if mirage else "Không lấy được dữ liệu"
-
-    payload = {
-        "username": "Blox Fruits Stock Bot",
-        "embeds": [
-            {
-                "title": "🍎 Cập Nhật Stock Trái Ác Quỷ Blox Fruits",
-                "color": 0x00FF99,
-                "fields": [
-                    {
-                        "name": "📦 Normal Stock (4 tiếng/lần)",
-                        "value": normal_text,
-                        "inline": True
-                    },
-                    {
-                        "name": "🏝️ Mirage Stock (2 tiếng/lần)",
-                        "value": mirage_text,
-                        "inline": True
-                    }
-                ],
-                "footer": {
-                    "text": f"Cập nhật lúc {now} (GMT+7)"
-                }
-            }
-        ]
-    }
-
-    res = requests.post(WEBHOOK_URL, json=payload, timeout=10)
-    if res.status_code in (200, 204):
-        print(f"[{now}] Đã gửi stock lên Discord thành công!")
-    else:
-        print(f"[Lỗi Discord Webhook]: {res.status_code} - {res.text}")
-
-if __name__ == "__main__":
-    normal, mirage = get_blox_fruits_stock()
-    if normal or mirage:
-        send_to_discord(normal, mirage)
-    else:
-        print("Không lấy được dữ liệu stock lần này.")
+        return normal_fruits, mirage_
