@@ -1,0 +1,26 @@
+name: Auto Send Blox Fruits Stock
+
+on:
+  schedule:
+    - cron: '5 */2 * * *'
+  workflow_dispatch:
+
+jobs:
+  send-stock:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Lấy code từ repository
+        uses: actions/checkout@v4
+
+      - name: Cài đặt Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Cài đặt thư viện
+        run: pip install requests beautifulsoup4
+
+      - name: Chạy bot gửi stock
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: python bloxfruits_stock.py
