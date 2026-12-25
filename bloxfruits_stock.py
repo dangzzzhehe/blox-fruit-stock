@@ -1,5 +1,4 @@
 import os
-import re
 import requests
 from bs4 import BeautifulSoup
 from datetime import datetime, timezone, timedelta
@@ -9,24 +8,15 @@ SOURCE_URL = "https://bloxfruitsvalues.com/stock"
 
 RARITIES = {"Common", "Uncommon", "Rare", "Legendary", "Mythical"}
 
-def parse_fruits(lines):
+def parse_fruit_names(lines):
     fruits = []
     i = 0
     while i < len(lines):
         line = lines[i].strip()
         if i + 1 < len(lines) and lines[i + 1].strip() in RARITIES:
             name = line
-            price = "0"
-            for j in range(i + 2, min(i + 6, len(lines))):
-                if "Beli" in lines[j]:
-                    # Tách riêng số tiền Beli (ví dụ: "5,000 Beli · 50 Robux" -> "5,000")
-                    m = re.search(r"([\d,]+)\s*Beli", lines[j])
-                    if m:
-                        price = m.group(1)
-                    break
-            item = f"🍎 {name} - 💰 {price}"
-            if item not in fruits:
-                fruits.append(item)
+            if name not in fruits:
+                fruits.append(name)
             i += 2
         else:
             i += 1
@@ -54,11 +44,10 @@ def get_blox_fruits_stock():
                 break
 
         if normal_idx != -1 and mirage_idx != -1:
-            normal_fruits = parse_fruits(lines[normal_idx:mirage_idx])
-            mirage_fruits = parse_fruits(lines[mirage_idx:])
+            normal_fruits = parse_fruit_names(lines[normal_idx:mirage_idx])
+            mirage_fruits = parse_fruit_names(lines[mirage_idx:])
         else:
-            all_fruits = parse_fruits(lines)
-            normal_fruits = all_fruits
+            normal_fruits = parse_fruit_names(lines)
             mirage_fruits = []
 
         return normal_fruits, mirage_fruits
@@ -72,25 +61,25 @@ def send_to_discord(normal, mirage):
         return
 
     vn_tz = timezone(timedelta(hours=7))
-    now = datetime.now(vn_tz).strftime("%H:%M")
+    now = datetime.now(vn_tz).strftime("%H:%M - %d/%m/%Y")
 
-    normal_text = "\n".join(normal) if normal else "Không có dữ liệu"
-    mirage_text = "\n".join(mirage) if mirage else "Không có dữ liệu"
+    normal_text = "\n".join([f"• {name}" for name in normal]) if normal else "Không có dữ liệu"
+    mirage_text = "\n".join([f"• {name}" for name in mirage]) if mirage else "Không có dữ liệu"
 
     description = (
-        f"**NORMAL STOCK:**\n{normal_text}\n\n"
-        f"**MIRAGE STOCK:**\n{mirage_text}"
+        f"**NORMAL STOCK ({len(normal)} trái):**\n{normal_text}\n\n"
+        f"**MIRAGE STOCK ({len(mirage)} trái):**\n{mirage_text}"
     )
 
     payload = {
         "username": "Blox Fruits Stock",
         "embeds": [
             {
-                "title": "Blox Fruits Stock Bot",
+                "title": "🍎 Stock Trái Ác Quỷ Blox Fruits",
                 "description": description,
                 "color": 0x7A2BE2,
                 "footer": {
-                    "text": f"Hôm nay lúc {now} (GMT+7)"
+                    "text": f"Cập nhật lúc {now} (GMT+7)"
                 }
             }
         ]
